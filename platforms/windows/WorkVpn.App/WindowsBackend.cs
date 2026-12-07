@@ -132,8 +132,16 @@ internal sealed class WindowsBackend(Settings settings, Action<string> log) : IV
         if (p.AuthGroup != null) info.ArgumentList.Add("--authgroup=" + p.AuthGroup);
         info.ArgumentList.Add(p.Server);
         var child = new Process { StartInfo = info };
-        child.OutputDataReceived += (_, e) => Inspect(e.Data);
-        child.ErrorDataReceived += (_, e) => Inspect(e.Data);
+        var reportedDiagnostics = new HashSet<string>();
+        void ReportDiagnostic(string message)
+        {
+            lock (reportedDiagnostics)
+            {
+                if (reportedDiagnostics.Add(message)) log(message);
+            }
+        }
+        child.OutputDataReceived += (_, e) => Inspect(e.Data, ReportDiagnostic);
+        child.ErrorDataReceived += (_, e) => Inspect(e.Data, ReportDiagnostic);
         try { if (!child.Start()) throw new InvalidOperationException(); }
         catch { child.Dispose(); throw; }
         process = child;
@@ -164,15 +172,15 @@ internal sealed class WindowsBackend(Settings settings, Action<string> log) : IV
         log("Work VPN adapter routes configured");
     }
 
-    private void Inspect(string? line)
+    private void Inspect(string? line, Action<string> reportDiagnostic)
     {
         if (line == null) return;
         if (line.StartsWith("Configured as ", StringComparison.Ordinal) && line.Contains(" connected and ", StringComparison.Ordinal))
             Volatile.Write(ref tunnelReported, 1);
         else if (line.Contains("reconnect", StringComparison.OrdinalIgnoreCase) || line.Contains("Disconnected", StringComparison.OrdinalIgnoreCase))
             Volatile.Write(ref tunnelReported, 0);
-        if (line.Contains("HTTP/1.1 401", StringComparison.Ordinal) || line.Contains("HTTP 401", StringComparison.Ordinal))
-            log("VPN authentication rejected (401)");
+        if (OpenConnectDiagnostics.Classify(line) is { } message)
+            reportDiagnostic(message);
     }
 
     public bool StopAndClean()

@@ -271,6 +271,22 @@ Test("tunnel restart with failing cleanup never calls emergency disarm", (b,c) =
 });
 
 int routeScenarios = RouteTests.Run();
+Require(OpenConnectDiagnostics.Classify("Failed to connect to gateway.example.test:443: timed out") ==
+    "OpenConnect TCP: could not reach the gateway.", "transport diagnostic must omit gateway details");
+Require(OpenConnectDiagnostics.Classify("Server certificate verify failed: signer not found") ==
+    "OpenConnect certificate: issuer is not trusted.", "certificate category");
+Require(OpenConnectDiagnostics.Classify("Server certificate verify failed: account@example.test") ==
+    "OpenConnect certificate: verification reported an error.", "unrecognized certificate details must be omitted");
+Require(OpenConnectDiagnostics.Classify("Unexpected 403 result from server") ==
+    "OpenConnect HTTP: gateway returned 403.", "HTTP status category");
+Require(OpenConnectDiagnostics.Classify("User input required in non-interactive mode") ==
+    "OpenConnect authentication: server requires input the service cannot supply.", "interactive authentication category");
+Require(OpenConnectDiagnostics.Classify("Could not open Wintun adapter 'private-name': details") ==
+    "OpenConnect tunnel: Wintun adapter or session setup failed.", "tunnel category must omit adapter details");
+Require(OpenConnectDiagnostics.Classify("Set-Cookie: session=private-value") == null &&
+    OpenConnectDiagnostics.Classify("https://gateway.example.test/auth?user=private-value") == null,
+    "unrecognized engine output must not enter the journal");
+Console.WriteLine("PASS sanitized OpenConnect diagnostics");
 Console.WriteLine($"{passed} controller scenarios and {routeScenarios} route scenarios passed.");
 
 sealed class Fake : IVpnBackend

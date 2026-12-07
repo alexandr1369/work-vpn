@@ -1,8 +1,8 @@
 @echo off
 setlocal DisableDelayedExpansion
-set "VERSION=0.1.9"
+set "VERSION=0.1.10"
 set "ASSET=Work-VPN-%VERSION%-Windows-x64.msi"
-set "EXPECTED_SHA=284a50022ffbb9545365fb302d52eb795ce464ac63555b33a696f83bf01e84ad"
+set "EXPECTED_SHA=c3c2a7c9f235b63a149312128be318f9ad164924d43784467acf0e2232e12f30"
 set "PF=%ProgramFiles%"
 set "ARCH=%PROCESSOR_ARCHITECTURE%"
 if defined ProgramW6432 set "PF=%ProgramW6432%"
