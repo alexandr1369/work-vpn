@@ -1,0 +1,31 @@
+# Test matrix
+
+The managed test program uses a fake backend and never opens a VPN, changes routes or calls a Windows API. Local managed builds use the .NET 10 SDK.
+
+| Scenario | Managed simulation | Live Windows |
+|---|---|---|
+| On, off, status; missing profile; duplicate off | Covered | Pending |
+| Stable-network delay and no network at boot | Covered | Pending |
+| Rejection, process exit and repeated retries | Covered | Pending |
+| Hung connection | Covered | Pending |
+| Wi-Fi down/up and interface switch | Covered | Pending |
+| Resume and shutdown | Covered | Pending |
+| Persistent desired mode after restart | Covered | Pending |
+| Protection failure and changed tunnel identity | Covered | Pending |
+| Cleanup failure, interrupted off and automatic retry | Covered | Pending |
+| Concurrent on/off | Covered | Pending |
+| Boot-time and persistent WFP policy handoff | Architecture only | Pending |
+| Native filter identity and precedence; other VPNs | Architecture only | Pending |
+| Packet-level IPv4/IPv6, DNS, UDP and forwarding | Architecture only | Pending |
+| DHCP renewal; sleep, hibernate, Fast Startup | Partial lifecycle simulation | Pending |
+| Windows Update, repair, upgrade and uninstall | Packaging design | Pending |
+| Real OpenConnect 9.21 connection and route cleanup | Backend source | Pending |
+| 24-hour stability | — | Pending |
+
+## Work VPN 0.1.8 on Windows 10 Pro 22H2 x64
+
+The UTM guest passed 29 controller checks and 10 route ownership checks. With a synthetic profile, it passed MSI installation, upgrade with profile preservation, repair, uninstall, boot in OFF mode, direct HTTPS blocking by known IP, persistent WFP protection after service stop, local `recover-off`, reactivation and ordinary OFF with the same service PID. The terminal setup installed the same MSI and opened first-time profile entry automatically.
+
+Validate Windows 11 and the remaining Windows 10 cases on authorized test machines. Prefer isolation and keep the existing VPN active during builds and simulation. In a VM, record the guest/host topology and observe the guest virtual interface before host forwarding, since a host VPN can mask guest egress at an external IP-check endpoint. Verify boot, login, sleep, hibernate, network switching and other VPN scenarios with that independent capture or an authorized test gateway, a local Packet Monitor capture, WFP policy snapshots and connection logs. Expected external traffic in enabled mode is the configured VPN transport plus the explicitly defined network bootstrap exception. A state log alone cannot prove zero egress.
+
+Complete the remaining live and distribution checks before describing the product as generally supported.

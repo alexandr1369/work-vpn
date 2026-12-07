@@ -1,0 +1,36 @@
+name: Validate Work VPN
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  managed:
+    strategy:
+      matrix:
+        os: [macos-latest, windows-2022]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet run --project platforms/windows/WorkVpn.Tests/WorkVpn.Tests.csproj -c Release
+      - run: dotnet build platforms/windows/WorkVpn.App/WorkVpn.App.csproj -c Release
+  windows-native:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Compile native guard and publish manager (no VPN activation)
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\Common7\Tools\VsDevCmd.bat" -arch=x64
+          powershell -NoProfile -File platforms/windows/build.ps1 -ManagerOnly
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64-manager-preview
+          path: platforms/windows/build/payload/

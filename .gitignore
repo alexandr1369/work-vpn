@@ -1,0 +1,11 @@
+**/bin/
+**/obj/
+**/build/
+artifacts/
+.vs/
+*.user
+*.pfx
+*.p12
+*.key
+*.pcap*
+engine/

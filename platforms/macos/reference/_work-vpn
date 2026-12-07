@@ -1,0 +1,11 @@
+#compdef work-vpn
+
+(( CURRENT == 2 )) || return 1
+
+local -a actions=(
+    'on:Enable the VPN and autostart (default)'
+    'off:Disable the VPN, kill switch, and autostart'
+    'status:Show the VPN and kill switch status'
+    'help:Show usage'
+)
+_describe 'action' actions
