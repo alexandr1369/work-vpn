@@ -1,14 +1,16 @@
 @echo off
 setlocal DisableDelayedExpansion
-set "VERSION=0.1.8"
+set "VERSION=0.1.9"
 set "ASSET=Work-VPN-%VERSION%-Windows-x64.msi"
-set "EXPECTED_SHA=7ebda1cbc778dffbb70e774b32ac8127328e494bdb7bfdaaab32481c834694bd"
+set "EXPECTED_SHA=284a50022ffbb9545365fb302d52eb795ce464ac63555b33a696f83bf01e84ad"
 set "PF=%ProgramFiles%"
 set "ARCH=%PROCESSOR_ARCHITECTURE%"
 if defined ProgramW6432 set "PF=%ProgramW6432%"
 if defined PROCESSOR_ARCHITEW6432 set "ARCH=%PROCESSOR_ARCHITEW6432%"
 set "MANAGER=%PF%\WorkVPN\work-vpn.exe"
 set "PROFILE=%ProgramData%\WorkVPN\profile.json"
+set "MODE=%ProgramData%\WorkVPN\enabled"
+set "CLEANUP=%ProgramData%\WorkVPN\cleanup.json"
 set "PS=%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"
 
 if /i not "%ARCH%"=="AMD64" (
@@ -21,12 +23,12 @@ if /i not "%ARCH%"=="AMD64" (
     "if ([Environment]::OSVersion.Version.Build -lt 19041) { throw 'Work VPN requires Windows 10 build 19041 or newer.' };" ^
     "$identity=[Security.Principal.WindowsIdentity]::GetCurrent();" ^
     "try { $principal=[Security.Principal.WindowsPrincipal]::new($identity); if (!$principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'Open PowerShell as administrator and run setup again.' } } finally { $identity.Dispose() };" ^
+    "if (Test-Path -LiteralPath $env:MODE) { if ([IO.File]::ReadAllText($env:MODE).Trim() -cne 'off') { throw 'Work VPN is enabled or its saved mode is invalid. Setup requires Work VPN OFF.' } }" ^
+    "elseif (Test-Path -LiteralPath $env:CLEANUP) { throw 'A cleanup journal exists but its Work VPN OFF mode cannot be verified.' };" ^
     "if (!(Test-Path -LiteralPath $env:MANAGER -PathType Leaf)) { exit 0 };" ^
     "$installed=[version](Get-Item -LiteralPath $env:MANAGER).VersionInfo.ProductVersion; $expected=[version]$env:VERSION;" ^
     "if ($installed -gt $expected) { throw ('Work VPN '+$installed+' is already installed. Use setup for that version.') };" ^
-    "if ($installed -eq $expected) { exit 10 };" ^
-    "$status=(& $env:MANAGER status | Out-String).Trim();" ^
-    "if ($LASTEXITCODE -ne 0 -or $status -ne 'VPN off.') { throw 'Run work-vpn off and wait for VPN off before updating.' }; exit 0"
+    "if ($installed -eq $expected) { exit 10 }; exit 0"
 set "RESULT=%ERRORLEVEL%"
 if "%RESULT%"=="10" goto configure
 if not "%RESULT%"=="0" exit /b %RESULT%
@@ -39,7 +41,9 @@ md "%STAGING%" || exit /b 1
     "$ErrorActionPreference='Stop';" ^
     "if (Test-Path -LiteralPath $env:SOURCE -PathType Leaf) { Copy-Item -LiteralPath $env:SOURCE -Destination $env:PACKAGE }" ^
     "else { $repo=$env:WORKVPN_RELEASE_REPOSITORY; if ($repo -notmatch '^[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9_][A-Za-z0-9_.-]*$') { throw 'Extract the complete Work VPN setup ZIP, or provide WORKVPN_RELEASE_REPOSITORY as owner/repo.' }; Write-Host ('Downloading Work VPN '+$env:VERSION+'...'); Invoke-WebRequest -UseBasicParsing -Uri ('https://github.com/'+$repo+'/releases/download/v'+$env:VERSION+'/'+$env:ASSET) -OutFile $env:PACKAGE -TimeoutSec 120 };" ^
-    "if ((Get-FileHash -LiteralPath $env:PACKAGE -Algorithm SHA256).Hash -ne $env:EXPECTED_SHA) { throw 'The MSI does not match the SHA-256 for this release.' }"
+    "$stream=[IO.File]::OpenRead($env:PACKAGE); $sha=[Security.Cryptography.SHA256]::Create();" ^
+    "try { $digest=[BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-','') } finally { $sha.Dispose(); $stream.Dispose() };" ^
+    "if ($digest -ne $env:EXPECTED_SHA) { throw 'The MSI does not match the SHA-256 for this release.' }"
 if errorlevel 1 (
     rd /s /q "%STAGING%"
     exit /b 1
@@ -65,6 +69,12 @@ if not "%RESULT%"=="0" (
     "(Get-Service -Name 'WorkVPN').WaitForStatus([ServiceProcess.ServiceControllerStatus]::Running, [TimeSpan]::FromSeconds(45))"
 if errorlevel 1 exit /b 1
 
+"%MANAGER%" prepare-setup
+if errorlevel 1 (
+    echo Work VPN setup stopped before profile entry. See the cleanup reason above.
+    exit /b 1
+)
+
 if exist "%PROFILE%" (
     echo Using the existing Work VPN profile.
 ) else (
@@ -76,7 +86,9 @@ if exist "%PROFILE%" (
     )
 )
 
-"%MANAGER%" status
+"%PS%" -NoProfile -Command ^
+    "$status=(& $env:MANAGER status | Out-String).Trim();" ^
+    "if ($LASTEXITCODE -ne 0 -or $status -cne 'VPN off.') { if ($status) { Write-Host $status }; exit 1 }; Write-Host $status"
 if errorlevel 1 exit /b 1
 echo Setup complete. Use work-vpn on, work-vpn status, or work-vpn off.
 exit /b 0

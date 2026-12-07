@@ -1,6 +1,6 @@
 # Third-party Windows components
 
-Work VPN uses OpenConnect as a separate process. The 0.1.8 Windows package includes OpenConnect 9.21, the MinGW runtime libraries supplied by that build, the signed Wintun 0.14.1 AMD64 DLL and the Microsoft .NET 10 runtime.
+Work VPN uses OpenConnect as a separate process. The Windows package includes OpenConnect 9.21, the MinGW runtime libraries supplied by that build, the signed Wintun 0.14.1 AMD64 DLL and the Microsoft .NET 10 runtime.
 
 - [OpenConnect 9.21 release and source](https://www.infradead.org/openconnect/download.html). The source tarball is also attached to the Work VPN release. See the [upstream license and additional notices](https://www.infradead.org/openconnect/licence.html).
 - [Original OpenConnect 9.21 MinGW64/GnuTLS build job](https://gitlab.com/openconnect/openconnect/-/jobs/14877945030). The OpenConnect and dependency binaries in the MSI match the corresponding files in this job artifact byte for byte. See the [tagged CI recipe](https://gitlab.com/openconnect/openconnect/-/blob/v9.21/.gitlab-ci.yml) and [MinGW build-image source](https://gitlab.com/openconnect/build-images).

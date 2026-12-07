@@ -75,6 +75,8 @@ internal static class ControlPipe
                 phase = "handling request";
                 Reply reply;
                 if (!authorized) reply = new(false, "VPN operator access required.");
+                else if (request.Command == "prepare-setup")
+                    reply = administrator ? controller.PrepareSetup() : new(false, "Administrator privileges required.");
                 else if (request.Command == "setup")
                 {
                     if (!administrator) reply = new(false, "Administrator privileges required.");

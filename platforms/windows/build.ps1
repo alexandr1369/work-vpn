@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [string]$EngineDirectory,
-    [string]$Output = (Join-Path $PSScriptRoot 'build'),
+    [string]$Output,
     [string]$WixUtilExtension = 'WixToolset.Util.wixext',
     [switch]$ManagerOnly
 )
@@ -25,6 +25,7 @@ function Assert-Amd64([string]$Path) {
         }
     } finally { $reader.Dispose() }
 }
+if (-not $Output) { $Output = Join-Path $PSScriptRoot 'build' }
 $Output = [IO.Path]::GetFullPath($Output)
 New-Item $Output -ItemType Directory -Force | Out-Null
 $payload = Join-Path $Output 'payload'
@@ -63,6 +64,10 @@ New-Item -Path $engineOut -ItemType Directory | Out-Null
 Get-ChildItem -LiteralPath $enginePath -File | Where-Object { $_.Name -eq 'openconnect.exe' -or $_.Extension -eq '.dll' } |
     Copy-Item -Destination $engineOut
 Copy-Item -LiteralPath (Join-Path $enginePath 'LICENSES') -Destination $engineOut -Recurse
+$notices = Join-Path $PSScriptRoot '../../docs'
+$licenses = Join-Path $engineOut 'LICENSES'
+Copy-Item -LiteralPath (Join-Path $notices 'third-party.md') -Destination (Join-Path $licenses 'Dependency-notices.txt') -Force
+Copy-Item -LiteralPath (Join-Path $notices 'wintun-license.txt') -Destination $licenses -Force
 $routingScript = Join-Path $PSScriptRoot 'routing/work-vpn-tunnel.js'
 $bundledScript = Join-Path $engineOut 'work-vpn-tunnel.js'
 Copy-Item -LiteralPath $routingScript -Destination $bundledScript

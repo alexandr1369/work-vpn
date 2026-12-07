@@ -13,6 +13,7 @@ internal static class Program
           off     Disable the VPN, kill switch, and autostart.
           status  Show the VPN and kill switch status.
           setup   Configure a VPN profile (administrator).
+          prepare-setup  Complete pending cleanup while Work VPN is OFF (administrator).
           recover-off  Recover OFF with the WorkVPN service stopped (administrator).
         """;
 
@@ -23,7 +24,7 @@ internal static class Program
 
         string command = args.Length == 0 ? "on" : args[0];
         if (args.Length > 1 || command is not ("on" or "off" or "status" or "setup" or
-            "service" or "prepare-install" or "recover-off" or "help" or "--help" or "-h"))
+            "service" or "prepare-install" or "prepare-setup" or "recover-off" or "help" or "--help" or "-h"))
         {
             Console.Error.WriteLine(Usage);
             return 2;
@@ -69,6 +70,11 @@ internal static class Program
             if (command == "prepare-install")
             {
                 InstallDirectory.Prepare();
+                if (new Settings().Enabled)
+                {
+                    Console.Error.WriteLine("Work VPN is enabled. Turn Work VPN off before updating.");
+                    return 1;
+                }
                 return 0;
             }
             var reply = command == "recover-off"

@@ -1,13 +1,13 @@
 # Work VPN
 
-[Релиз для Windows x64](https://github.com/alexandr1369/work-vpn/releases/tag/v0.1.8) · [Установка и команды](docs/install-windows-ru.md)
+[Релиз для Windows x64](https://github.com/alexandr1369/work-vpn/releases/tag/v0.1.9) · [Установка и команды](docs/install-windows-ru.md)
 
 Automatic OpenConnect connection with a fail-closed kill switch and a minimal command-line interface.
 
 | Platform | Architecture | Status |
 |---|---|---|
 | macOS | Apple Silicon | Existing implementation; published source checkout still to be linked |
-| Windows 10 22H2 (19045) | x64 | Work VPN 0.1.8 verified in UTM with a synthetic profile |
+| Windows 10 22H2 (19045) | x64 | Work VPN 0.1.9 Preview, installer and synthetic-profile validation |
 | Windows 11 | x64 | Same installer target; validation pending |
 | Windows ARM64 / x86 | — | Not yet qualified |
 

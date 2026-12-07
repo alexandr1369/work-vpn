@@ -29,3 +29,9 @@ The UTM guest passed 29 controller checks and 10 route ownership checks. With a 
 Validate Windows 11 and the remaining Windows 10 cases on authorized test machines. Prefer isolation and keep the existing VPN active during builds and simulation. In a VM, record the guest/host topology and observe the guest virtual interface before host forwarding, since a host VPN can mask guest egress at an external IP-check endpoint. Verify boot, login, sleep, hibernate, network switching and other VPN scenarios with that independent capture or an authorized test gateway, a local Packet Monitor capture, WFP policy snapshots and connection logs. Expected external traffic in enabled mode is the configured VPN transport plus the explicitly defined network bootstrap exception. A state log alone cannot prove zero egress.
 
 Complete the remaining live and distribution checks before describing the product as generally supported.
+
+## Work VPN 0.1.9 on Windows 10 Pro 22H2 x64
+
+The managed suite passed 33 controller checks and 10 route ownership checks. A Windows 10 UTM guest reproduced the 0.1.8 cleanup failure with a synthetic version 2 journal and a reassigned interface LUID. The release installer completed the 0.1.8 to 0.1.9 upgrade in one setup run, cleared the journal, preserved the profile and underlay IPv4 routes, and returned `VPN off.`.
+
+The original Windows 10 workstation also completed the upgrade with the handoff build. Its saved profile was unchanged, `work-vpn status` returned `VPN off.` with exit code 0, and the temporary VPN stayed connected during installation. A successful connection with the corporate profile remains unverified.

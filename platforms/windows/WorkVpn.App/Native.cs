@@ -7,6 +7,12 @@ using Microsoft.Win32.SafeHandles;
 
 namespace WorkVpn;
 
+internal enum RetiredAdapterCheck : uint
+{
+    Clear = 1, IdentityConflict, InterfaceStillPresent, AddressStillPresent, RouteStillPresent,
+    InterfaceTable, AddressTable, RouteTable, LuidReassigned, LuidOwnerLookup
+}
+
 [SupportedOSPlatform("windows")]
 internal static class Native
 {
@@ -33,7 +39,7 @@ internal static class Native
     [DllImport(Library, EntryPoint = "wv_adapter_routes_clear")]
     internal static extern uint AdapterRoutesClear(in Guid adapter, ulong luid, out uint clear);
     [DllImport(Library, EntryPoint = "wv_retired_adapter_clear")]
-    internal static extern uint RetiredAdapterClear(in Guid adapter, ulong luid, out uint clear);
+    internal static extern uint RetiredAdapterClear(in Guid adapter, ulong luid, out RetiredAdapterCheck check);
     [DllImport(Library, EntryPoint = "wv_adapter_configure", CharSet = CharSet.Unicode, ExactSpelling = true)]
     internal static extern uint ConfigureAdapter(in Guid adapter, ulong luid, uint address, uint mtu, string nameservers);
     [DllImport("kernel32.dll")] [return: MarshalAs(UnmanagedType.Bool)] internal static extern bool CloseHandle(IntPtr handle);

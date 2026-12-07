@@ -149,25 +149,63 @@ EXPORT wv_adapter_routes_clear(const GUID* adapter, UINT64 luid, DWORD* clear) {
     return ERROR_SUCCESS;
 }
 
-EXPORT wv_retired_adapter_clear(const GUID* adapter, UINT64 luid, DWORD* clear) {
-    *clear = 0;
+// Keep in sync with RetiredAdapterCheck in Native.cs.
+enum RetiredAdapterCheck : DWORD {
+    RetiredClear = 1, IdentityConflict, InterfaceStillPresent, AddressStillPresent, RouteStillPresent,
+    InterfaceTable, AddressTable, RouteTable, LuidReassigned, LuidOwnerLookup
+};
+
+EXPORT wv_retired_adapter_clear(const GUID* adapter, UINT64 luid, DWORD* check) {
+    *check = InterfaceTable;
     if (!luid) return ERROR_INVALID_PARAMETER;
 
-    // IP Helper can retain the interface GUID and LUID after SetupAPI removes the device.
-    // The address and route tables must independently confirm that the old LUID is unused.
-    NET_LUID mapped{};
-    auto error = ConvertInterfaceGuidToLuid(adapter, &mapped);
-    if (!error && mapped.Value != luid) return ERROR_SUCCESS;
-    if (error && error != ERROR_NOT_FOUND && error != ERROR_FILE_NOT_FOUND) return error;
-
-    MIB_IF_ROW2 interfaceRow{};
-    interfaceRow.InterfaceLuid.Value = luid;
-    error = GetIfEntry2(&interfaceRow);
-    if (!error && (!IsEqualGUID(interfaceRow.InterfaceGuid, *adapter) ||
-        (interfaceRow.OperStatus != IfOperStatusDown && interfaceRow.OperStatus != IfOperStatusNotPresent)))
+    // On Windows 10 the GUID lookup can return 87 for a retired device. Enumerate
+    // instead. A reused LUID does not identify the retired device.
+    MIB_IF_TABLE2* interfaces{};
+    auto error = GetIfTable2(&interfaces);
+    if (error) return error;
+    RetiredAdapterCheck interfaceResult = RetiredClear;
+    bool oldGuidPresent = false, reassigned = false;
+    GUID replacement{};
+    for (ULONG i = 0; i < interfaces->NumEntries; ++i) {
+        const auto& row = interfaces->Table[i];
+        const bool sameGuid = IsEqualGUID(row.InterfaceGuid, *adapter) != 0;
+        const bool sameLuid = row.InterfaceLuid.Value == luid;
+        oldGuidPresent |= sameGuid;
+        if (sameGuid && !sameLuid) {
+            interfaceResult = IdentityConflict;
+            break;
+        }
+        if (sameLuid && !sameGuid) {
+            if (IsEqualGUID(row.InterfaceGuid, GUID_NULL) || (reassigned && !IsEqualGUID(row.InterfaceGuid, replacement))) {
+                interfaceResult = IdentityConflict;
+                break;
+            }
+            reassigned = true;
+            replacement = row.InterfaceGuid;
+        }
+        if (sameGuid && row.OperStatus != IfOperStatusDown && row.OperStatus != IfOperStatusNotPresent)
+            interfaceResult = InterfaceStillPresent;
+    }
+    FreeMibTable(interfaces);
+    if (reassigned && oldGuidPresent) interfaceResult = IdentityConflict;
+    if (interfaceResult != RetiredClear) {
+        *check = interfaceResult;
         return ERROR_SUCCESS;
-    if (error && error != ERROR_NOT_FOUND && error != ERROR_FILE_NOT_FOUND) return error;
+    }
+    if (reassigned) {
+        // Confirm the replacement independently. Its addresses and routes must stay untouched.
+        *check = LuidOwnerLookup;
+        NET_LUID key{};
+        key.Value = luid;
+        GUID owner{};
+        error = ConvertInterfaceLuidToGuid(&key, &owner);
+        if (error) return error;
+        *check = IsEqualGUID(owner, replacement) ? LuidReassigned : IdentityConflict;
+        return ERROR_SUCCESS;
+    }
 
+    *check = AddressTable;
     MIB_UNICASTIPADDRESS_TABLE* addresses{};
     error = GetUnicastIpAddressTable(AF_UNSPEC, &addresses);
     if (error) return error;
@@ -179,15 +217,19 @@ EXPORT wv_retired_adapter_clear(const GUID* adapter, UINT64 luid, DWORD* clear) 
         }
     }
     FreeMibTable(addresses);
-    if (hasAddress) return ERROR_SUCCESS;
+    if (hasAddress) {
+        *check = AddressStillPresent;
+        return ERROR_SUCCESS;
+    }
 
+    *check = RouteTable;
     MIB_IPFORWARD_TABLE2* routes{};
     error = GetIpForwardTable2(AF_UNSPEC, &routes);
     if (error) return error;
-    *clear = 1;
+    *check = RetiredClear;
     for (ULONG i = 0; i < routes->NumEntries; ++i) {
         if (routes->Table[i].InterfaceLuid.Value == luid) {
-            *clear = 0;
+            *check = RouteStillPresent;
             break;
         }
     }

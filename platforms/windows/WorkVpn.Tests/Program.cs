@@ -157,6 +157,33 @@ Test("interrupted off resumes cleanup", (b,c) => {
     c.Tick(epoch);
     Require(!b.CleanupPending && c.Status().Message == Messages.Off, "cleanup recovered");
 });
+Test("setup completes pending cleanup in one request while OFF", (b,c) => {
+    b.CleanupPending = true;
+    Require(c.Status().Message == Messages.FiltersOffCleanupPending, "reproduce setup preflight failure");
+    Require(c.PrepareSetup() == new Reply(true, Messages.Off), "setup confirmed OFF");
+    Require(b.Configured && !b.Enabled && !b.CleanupPending && b.Starts == 0 && !b.Calls.Contains("arm"),
+        "profile retained without starting or arming the VPN");
+});
+Test("setup reports unconfirmed ownership and leaves the journal pending", (b,c) => {
+    b.CleanupPending = true;
+    b.CleanupOk = false;
+    b.CleanupProblem = "The saved interface GUID or LUID belongs to a different interface.";
+    var status = c.PrepareSetup();
+    Require(!status.Success && status.Message.Contains(b.CleanupProblem), "exact ownership failure");
+    Require(b.CleanupPending && !b.Calls.Contains("disarm"), "cleanup did not continue after failed verification");
+});
+Test("setup refuses to act on an enabled tunnel", (b,c) => {
+    Connect(b,c);
+    int calls = b.Calls.Count;
+    Require(!c.PrepareSetup().Success && b.Enabled && b.GuardArmed && b.Calls.Count == calls, "active VPN unchanged");
+});
+Test("setup reports the native code when pending cleanup throws", (b,c) => {
+    b.CleanupPending = true;
+    b.CleanupError = new System.ComponentModel.Win32Exception(87);
+    var status = c.PrepareSetup();
+    Require(!status.Success && status.Message.Contains("Win32 87"), "native error exposed");
+    Require(b.CleanupPending && !b.Calls.Contains("disarm"), "journal and protection unchanged");
+});
 Test("changed tunnel identity revokes old permit", (b,c) => {
     Connect(b,c);
     b.ConnectedTunnel = new(102, 124);
@@ -255,6 +282,7 @@ sealed class Fake : IVpnBackend
     public bool GuardClear => !GuardArmed && Allowed == null;
     public bool ProcessRunning { get; set; }
     public bool CleanupPending { get; set; }
+    public string? CleanupProblem { get; set; }
     public string? Underlay { get; set; } = "wifi";
     public TunnelIdentity? ConnectedTunnel { get; set; }
     public TunnelIdentity? Allowed { get; private set; }

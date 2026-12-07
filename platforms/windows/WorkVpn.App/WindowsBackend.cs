@@ -32,6 +32,7 @@ internal sealed class WindowsBackend(Settings settings, Action<string> log) : IV
     public bool GuardClear => Native.IsClear() == 0;
     public bool ProcessRunning => process is { HasExited: false };
     public bool CleanupPending => File.Exists(Settings.CleanupPath);
+    public string? CleanupProblem { get; private set; }
 
     public void Configure(Profile value, string password)
     {
@@ -176,6 +177,7 @@ internal sealed class WindowsBackend(Settings settings, Action<string> log) : IV
 
     public bool StopAndClean()
     {
+        CleanupProblem = null;
         Volatile.Write(ref tunnelReported, 0);
         plan = null;
         if (process != null)
@@ -186,7 +188,7 @@ internal sealed class WindowsBackend(Settings settings, Action<string> log) : IV
                 if (!process.WaitForExit(3000))
                 {
                     process.Kill(true);
-                    if (!process.WaitForExit(5000)) return false;
+                    if (!process.WaitForExit(5000)) return CleanupBlocked("The Work VPN engine did not stop.");
                 }
             }
             log("OpenConnect exited (" + process.ExitCode + ")");
@@ -194,28 +196,41 @@ internal sealed class WindowsBackend(Settings settings, Action<string> log) : IV
             process = null;
         }
         if (job != IntPtr.Zero) { Native.CloseHandle(job); job = IntPtr.Zero; }
-        if (!CleanupPending) return lease == null;
-        var current = JsonSerializer.Deserialize<NetworkAttempt>(File.ReadAllText(Settings.CleanupPath));
-        if (profile is not { } p || current == null || !current.IsValid(p.AdapterId)) return false;
+        if (!CleanupPending)
+            return lease == null || CleanupBlocked("An adapter handle remains without a cleanup journal.");
+        NetworkAttempt? current;
+        try { current = JsonSerializer.Deserialize<NetworkAttempt>(File.ReadAllText(Settings.CleanupPath)); }
+        catch (JsonException) { return CleanupBlocked("The Work VPN cleanup journal is not valid JSON."); }
+        if (current == null || current.Schema is not (2 or 3))
+            return CleanupBlocked("The Work VPN cleanup journal schema is unsupported.");
+        if (profile is not { } p || !current.OwnedBy(p.AdapterId))
+            return CleanupBlocked("The cleanup journal owner does not match the saved Work VPN profile.");
+        if (!current.IsValid(p.AdapterId))
+            return CleanupBlocked("The cleanup journal contains invalid adapter or route ownership metadata.");
 
+        CleanupProblem = "The Wintun device inventory could not be read.";
         uint devices = WintunLease.Inventory(current.Instance);
         bool ownDeviceExists = (devices & WintunLease.OwnDevice) != 0;
         if (ownDeviceExists)
         {
-            if ((devices & WintunLease.ForeignDevice) != 0) return false;
+            if ((devices & WintunLease.ForeignDevice) != 0)
+                return CleanupBlocked("The Work VPN adapter is still present alongside another Wintun adapter.");
+            CleanupProblem = "The Work VPN adapter identity could not be verified.";
             if (current.Adapter == Guid.Empty)
             {
                 // Only a live handle can resolve a failed reservation before the identity was saved.
                 var existing = FindByName(current.AdapterName);
                 if (lease == null || (existing != null && (!Guid.TryParse(existing.Id, out var id) || id != lease.InterfaceId)))
-                    return false;
+                    return CleanupBlocked("The unrecorded Work VPN adapter cannot be matched to a live handle.");
             }
             else
             {
-                if (FindAdapter(current) == null || !Ownership(current).Clear(current.Routes.ToList()) || !RoutesClear(current))
-                    return false;
+                if (FindAdapter(current) == null) return false;
+                CleanupProblem = "A route on the Work VPN adapter does not match its recorded ownership.";
+                if (!Ownership(current).Clear(current.Routes.ToList()) || !RoutesClear(current)) return false;
             }
 
+            CleanupProblem = "The verified Work VPN adapter could not be removed.";
             if (lease != null)
             {
                 lease.Dispose();
@@ -231,26 +246,57 @@ internal sealed class WindowsBackend(Settings settings, Action<string> log) : IV
         {
             // The OS already removed the private device. Close the stale handle only if Wintun
             // cannot run its orphan scan against another VPN's devices.
-            if ((devices & WintunLease.ForeignDevice) != 0) return false;
+            if ((devices & WintunLease.ForeignDevice) != 0)
+                return CleanupBlocked("A stale adapter handle cannot be closed while another Wintun adapter is present.");
             lease.Dispose();
             lease = null;
         }
+        CleanupProblem = "The Wintun device inventory could not be rechecked.";
         if ((WintunLease.Inventory(current.Instance) & WintunLease.OwnDevice) != 0)
-            return false;
+            return CleanupBlocked("SetupAPI still lists the Work VPN adapter.");
         if (current.Adapter != Guid.Empty)
         {
             var adapter = current.Adapter;
-            Native.Check(Native.RetiredAdapterClear(in adapter, current.Luid, out uint clear));
-            if (clear == 0) return false;
+            var error = Native.RetiredAdapterClear(in adapter, current.Luid, out var check);
+            if (error != 0)
+                return CleanupBlocked($"Could not read the retired adapter's {check} (Win32 {error}).");
+            if (check == RetiredAdapterCheck.LuidReassigned)
+            {
+                if (current.Routes.Length != 0)
+                    return CleanupBlocked("The interface LUID was reassigned and the journal still has route claims. Their ownership cannot be verified.");
+                log("The retired Work VPN interface LUID was reassigned. The replacement interface was left untouched.");
+            }
+            else if (check != RetiredAdapterCheck.Clear)
+                return CleanupBlocked(check switch
+                {
+                    RetiredAdapterCheck.IdentityConflict => "The saved interface GUID or LUID belongs to a different interface.",
+                    RetiredAdapterCheck.InterfaceStillPresent => "The retired Work VPN interface is still active.",
+                    RetiredAdapterCheck.AddressStillPresent => "An address remains on the retired interface LUID.",
+                    RetiredAdapterCheck.RouteStillPresent => "A route remains on the retired interface LUID.",
+                    _ => "The retired interface could not be verified."
+                });
+        }
+        else
+        {
+            CleanupProblem = "An interface with the reserved Work VPN name could not be ruled out.";
+            if (FindByName(current.AdapterName) != null) return false;
         }
 
+        CleanupProblem = "The verified Work VPN cleanup could not be recorded.";
         File.Delete(PlanPath(current));
         File.Delete(PlanPath(current) + ".part");
         File.Delete(PlanPath(current) + ".lost");
         File.Delete(Settings.CleanupPath);
         attempt = null;
+        CleanupProblem = null;
         log("Work VPN adapter and network records cleared");
         return true;
+    }
+
+    private bool CleanupBlocked(string reason)
+    {
+        CleanupProblem = reason;
+        return false;
     }
 
     private void RequestEngineStop(int pid)
@@ -318,8 +364,12 @@ internal sealed class WindowsBackend(Settings settings, Action<string> log) : IV
     {
         internal string AdapterName => Profile.ManagedName(Instance);
 
+        internal bool OwnedBy(Guid owner) =>
+            owner != Guid.Empty && Instance != Guid.Empty &&
+            ((Schema == 2 && Instance == owner) || (Schema == 3 && Owner == owner));
+
         internal bool IsValid(Guid owner) =>
-            ((Schema == 2 && Instance == owner) || (Schema == 3 && Owner == owner && Instance != Guid.Empty)) &&
+            OwnedBy(owner) &&
             Token != Guid.Empty && Routes != null &&
             (Adapter == Guid.Empty ? Luid == 0 && Index == 0 && Routes.Length == 0 : Luid != 0 && Index > 0) &&
             Routes.All(item => item.Route.Key.Adapter == Adapter && item.Route.Key.Luid == Luid &&

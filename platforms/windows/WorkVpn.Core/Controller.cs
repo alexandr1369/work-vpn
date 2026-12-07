@@ -36,6 +36,7 @@ public interface IVpnBackend
     bool GuardClear { get; }
     bool ProcessRunning { get; }
     bool CleanupPending { get; }
+    string? CleanupProblem => null;
     string? Underlay { get; }
     TunnelIdentity? ConnectedTunnel { get; }
     void Arm();
@@ -59,6 +60,7 @@ public sealed class Controller(IVpnBackend backend, Action<string> log)
     private string? underlay;
     private DateTimeOffset stableSince, nextAttempt, startedAt;
     private TunnelIdentity? allowed;
+    private string? offFailure;
 
     public VpnState State { get { lock (gate) return state; } }
 
@@ -98,6 +100,7 @@ public sealed class Controller(IVpnBackend backend, Action<string> log)
     {
         lock (gate)
         {
+            offFailure = null;
             try
             {
                 backend.Enabled = false;
@@ -117,9 +120,34 @@ public sealed class Controller(IVpnBackend backend, Action<string> log)
             }
             catch (Exception e)
             {
-                log("Shutdown failed: " + e.GetType().Name);
+                offFailure = e is Win32Exception native
+                    ? $"Shutdown failed: Win32 {native.NativeErrorCode}."
+                    : $"Shutdown failed: {e.GetType().Name} (0x{e.HResult:X8}).";
+                log(offFailure);
                 return Unknown();
             }
+        }
+    }
+
+    public Reply PrepareSetup()
+    {
+        lock (gate)
+        {
+            if (backend.Enabled)
+                return new(false, "Work VPN is enabled. Turn Work VPN off before setup.");
+
+            var status = Status();
+            if (status.Success) return status;
+
+            var result = Off();
+            status = Status();
+            if (result.Success) return status;
+
+            var detail = string.Join(" ", new[] { backend.CleanupProblem, offFailure }
+                .Where(message => !string.IsNullOrEmpty(message)));
+            return new(false, string.IsNullOrEmpty(detail)
+                ? (status.Success ? "Work VPN setup could not finish cleanup." : status.Message)
+                : status.Message + " " + detail);
         }
     }
 
