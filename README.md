@@ -31,6 +31,7 @@ Running `work-vpn` without arguments enables the VPN. The Windows service runs i
 - [Windows build and setup](docs/windows.md)
 - [Lifecycle and security design](docs/architecture.md)
 - [Acceptance tests](docs/test-matrix.md)
+- [Windows dependency sources and notices](docs/third-party.md)
 - [macOS integration](platforms/macos/README.md)
 
 The GitHub workflow builds the managed component and Windows-native guard without activating a VPN. A future stable release can publish macOS and Windows installers under a single version in GitHub Releases. No live server credentials, endpoint addresses, or certificate pins belong in this repository.
