@@ -41,3 +41,13 @@ Windows Installer repair with the verified distribution MSI and `/fav` returned 
 After a Windows reboot in OFF mode, the service started automatically, the original synthetic profile matched its stored hash, WFP readback was clear, and direct HTTPS returned 200.
 
 The original Windows 10 workstation also completed the upgrade with the handoff build. Its saved profile was unchanged, `work-vpn status` returned `VPN off.` with exit code 0, and the temporary VPN stayed connected during installation. A successful connection with the corporate profile remains unverified.
+
+## Work VPN 0.1.11 on Windows 10 Pro 22H2 x64
+
+The managed suite passed 33 controller scenarios, 10 route ownership scenarios, and the OpenConnect diagnostic and password-encoding checks. In the UTM lab, the stock installer upgraded 0.1.10 to 0.1.11 in one run, preserved the existing profile byte for byte, and finished with `VPN off.`.
+
+The Windows service sent a Cyrillic synthetic password unchanged to the isolated HTTPS gateway. The gateway accepted the authentication response and the subsequent CSTP session request. Separately, a LocalSystem probe with the bundled OpenConnect 9.21 accepted Cyrillic and euro-sign passwords with matching pipe and process code pages.
+
+Two isolated CSTP attempts reached route configuration. The second showed a preferred IPv4 address on the Wintun adapter, the expected interface selection for the gateway and tunnel route probes, and 34 committed routes in the journal. Direct IPv4 HTTPS to a separate test listener was blocked while protection was armed. The service remained in `Waiting for VPN. Direct internet access blocked.` and did not verify `Connected. Kill switch on.` in either attempt. Local `recover-off` restored `VPN off.`, cleared the cleanup journal, and restored HTTP 200 over HTTPS to the test listener. The original lab profile was restored byte for byte.
+
+Authentication and connectivity against a corporate gateway remain pending. The 0.1.11 preview covers the password transport fix and setup validation on Windows 10 x64.
