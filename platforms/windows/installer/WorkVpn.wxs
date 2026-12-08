@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
      xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
-  <Package Name="Work VPN Preview" Manufacturer="Work VPN" Version="0.1.10"
+  <Package Name="Work VPN Preview" Manufacturer="Work VPN" Version="0.1.11"
            Scope="perMachine" UpgradeCode="0a2cead7-9435-4758-bf86-01de4eb2d0b1">
     <MajorUpgrade DowngradeErrorMessage="A newer version of Work VPN is installed."
                   Schedule="afterInstallInitialize" />

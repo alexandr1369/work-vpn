@@ -43,6 +43,7 @@ internal static class Native
     [DllImport(Library, EntryPoint = "wv_adapter_configure", CharSet = CharSet.Unicode, ExactSpelling = true)]
     internal static extern uint ConfigureAdapter(in Guid adapter, ulong luid, uint address, uint mtu, string nameservers);
     [DllImport("kernel32.dll")] [return: MarshalAs(UnmanagedType.Bool)] internal static extern bool CloseHandle(IntPtr handle);
+    [DllImport("kernel32.dll")] internal static extern uint GetACP();
 
     internal static void Check(uint result)
     {

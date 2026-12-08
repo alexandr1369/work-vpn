@@ -281,12 +281,31 @@ Require(OpenConnectDiagnostics.Classify("Unexpected 403 result from server") ==
     "OpenConnect HTTP: gateway returned 403.", "HTTP status category");
 Require(OpenConnectDiagnostics.Classify("User input required in non-interactive mode") ==
     "OpenConnect authentication: server requires input the service cannot supply.", "interactive authentication category");
+Require(OpenConnectDiagnostics.Classify("fgetws (stdin): Illegal byte sequence") ==
+    "OpenConnect authentication: could not read password input.", "stdin decoding failure");
+Require(OpenConnectDiagnostics.Classify("Password:***") ==
+    "OpenConnect authentication: prompted for a password.", "password prompt category");
+Require(OpenConnectDiagnostics.Classify("Passcode: ***") ==
+    "OpenConnect authentication: prompted for a passcode.", "passcode prompt category");
+Require(OpenConnectDiagnostics.Classify("GROUP: [private-choice|another-choice]:***") ==
+    "OpenConnect authentication: prompted to choose an option.", "choice category without raw labels");
 Require(OpenConnectDiagnostics.Classify("Could not open Wintun adapter 'private-name': details") ==
     "OpenConnect tunnel: Wintun adapter or session setup failed.", "tunnel category must omit adapter details");
 Require(OpenConnectDiagnostics.Classify("Set-Cookie: session=private-value") == null &&
     OpenConnectDiagnostics.Classify("https://gateway.example.test/auth?user=private-value") == null,
     "unrecognized engine output must not enter the journal");
 Console.WriteLine("PASS sanitized OpenConnect diagnostics");
+Require(OpenConnectPasswordInput.SelectEncoding("Ascii-demo!", 1252)?.CodePage == 1252,
+    "ASCII password uses the Windows ANSI code page");
+Require(OpenConnectPasswordInput.SelectEncoding("ab\u20ac-demo!", 1251)?.CodePage == 1251,
+    "characters supported by the Windows ANSI code page use that page");
+Require(OpenConnectPasswordInput.SelectEncoding("\u042e\u043b\u0430-demo!", 1252)?.CodePage == 1251,
+    "Cyrillic is sent unchanged on non-Cyrillic Windows");
+Require(OpenConnectPasswordInput.SelectEncoding("Caf\u00e9-demo!", 65001)?.CodePage == 1252,
+    "UTF-8 system locale uses a compatible legacy-engine code page");
+Require(OpenConnectPasswordInput.SelectEncoding("Caf\u00e9-\u042e-\U0001f680!", 1252) == null,
+    "unrepresentable input fails without sending replacement characters");
+Console.WriteLine("PASS OpenConnect password input code pages");
 Console.WriteLine($"{passed} controller scenarios and {routeScenarios} route scenarios passed.");
 
 sealed class Fake : IVpnBackend

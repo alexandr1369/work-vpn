@@ -8,4 +8,5 @@
   </PropertyGroup>
   <ItemGroup><ProjectReference Include="../WorkVpn.Core/WorkVpn.Core.csproj" /></ItemGroup>
   <ItemGroup><Compile Include="../WorkVpn.App/OpenConnectDiagnostics.cs" Link="OpenConnectDiagnostics.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../WorkVpn.App/OpenConnectPasswordInput.cs" Link="OpenConnectPasswordInput.cs" /></ItemGroup>
 </Project>

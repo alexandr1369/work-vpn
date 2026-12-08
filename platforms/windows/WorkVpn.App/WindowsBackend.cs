@@ -97,6 +97,13 @@ internal sealed class WindowsBackend(Settings settings, Action<string> log) : IV
         var p = profile ?? throw new InvalidOperationException();
         if (!Configured || !GuardArmed || !CanEnable)
             throw new InvalidOperationException("The dedicated Wintun adapter cannot be provisioned safely.");
+        var password = settings.Password();
+        var passwordEncoding = OpenConnectPasswordInput.SelectEncoding(password, (int)Native.GetACP());
+        if (passwordEncoding == null)
+        {
+            log("OpenConnect authentication: the bundled Windows engine cannot encode the password characters.");
+            throw new InvalidOperationException("The password cannot be represented in a supported Windows code page.");
+        }
         // A removed device can leave its name in IP Helper. Never reuse that name.
         Guid instance = FindByName(p.AdapterName) == null ? p.AdapterId : Guid.NewGuid();
         string name = Profile.ManagedName(instance);
@@ -119,9 +126,11 @@ internal sealed class WindowsBackend(Settings settings, Action<string> log) : IV
         {
             WorkingDirectory = Path.GetDirectoryName(Engine)!,
             UseShellExecute = false, CreateNoWindow = false, WindowStyle = ProcessWindowStyle.Hidden,
-            RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true
+            RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
+            StandardInputEncoding = passwordEncoding
         };
-        info.Environment["LC_ALL"] = "C";
+        info.Environment["LC_ALL"] = "." + passwordEncoding.CodePage.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        info.Environment["LANGUAGE"] = "C";
         info.Environment["WORKVPN_TUNNEL_PLAN"] = PlanPath(attempt!);
         foreach (var argument in new[] { "--protocol=anyconnect", "--non-inter", "--passwd-on-stdin",
             "--no-dtls", "--no-proxy", "--disable-ipv6", "--reconnect-timeout=5", "--user=" + p.Username,
@@ -148,7 +157,7 @@ internal sealed class WindowsBackend(Settings settings, Action<string> log) : IV
         job = Native.CreateProcessJob(child.Handle);
         child.BeginOutputReadLine();
         child.BeginErrorReadLine();
-        child.StandardInput.WriteLine(settings.Password());
+        child.StandardInput.WriteLine(password);
         child.StandardInput.Close();
     }
 

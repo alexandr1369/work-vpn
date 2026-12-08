@@ -38,6 +38,23 @@ internal static class OpenConnectDiagnostics
         if (StartsWith("Error reading HTTP response") || StartsWith("Failed to parse HTTP response") ||
             line is "Error fetching HTTPS response" or "Failed to parse server response")
             return "OpenConnect HTTP: could not read the gateway response.";
+        if (StartsWith("fgetws (stdin)"))
+            return "OpenConnect authentication: could not read password input.";
+        if (line.EndsWith("***", StringComparison.Ordinal))
+        {
+            // OpenConnect appends this marker to a prompt it could not answer.
+            // Report known field types without copying labels or offered choices.
+            var prompt = line.AsSpan(0, line.Length - 3).Trim();
+            if (prompt.Equals("Password:", StringComparison.OrdinalIgnoreCase))
+                return "OpenConnect authentication: prompted for a password.";
+            if (prompt.Equals("Passcode:", StringComparison.OrdinalIgnoreCase) ||
+                prompt.Equals("OTP:", StringComparison.OrdinalIgnoreCase))
+                return "OpenConnect authentication: prompted for a passcode.";
+            if (prompt.Equals("Username:", StringComparison.OrdinalIgnoreCase))
+                return "OpenConnect authentication: prompted for a username.";
+            if (prompt.EndsWith("]:", StringComparison.Ordinal) && prompt.Contains('['))
+                return "OpenConnect authentication: prompted to choose an option.";
+        }
         if (line == "User input required in non-interactive mode")
             return "OpenConnect authentication: server requires input the service cannot supply.";
         if (line == "Failed to complete authentication")
