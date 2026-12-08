@@ -34,4 +34,10 @@ Complete the remaining live and distribution checks before describing the produc
 
 The managed suite passed 33 controller checks and 10 route ownership checks. A Windows 10 UTM guest reproduced the 0.1.8 cleanup failure with a synthetic version 2 journal and a reassigned interface LUID. The release installer completed the 0.1.8 to 0.1.9 upgrade in one setup run, cleared the journal, preserved the profile and underlay IPv4 routes, and returned `VPN off.`.
 
+Clean setup opened interactive profile entry and returned `VPN off.`. A repeat setup preserved the new synthetic profile byte for byte. With the synthetic gateway, the guest blocked direct IPv4 HTTPS to a known endpoint, retained WFP policy after stopping the service, and recovered ordinary HTTPS with `recover-off`. A second activation followed by ordinary `off` cleared the journal and WFP rules while keeping the service process running.
+
+Windows Installer repair with the verified distribution MSI and `/fav` returned 0 and restarted the service. The profile remained unchanged, WFP readback was clear, and HTTPS returned 200 on retry. Repair needs the source MSI after the initial setup removes its temporary package.
+
+After a Windows reboot in OFF mode, the service started automatically, the original synthetic profile matched its stored hash, WFP readback was clear, and direct HTTPS returned 200.
+
 The original Windows 10 workstation also completed the upgrade with the handoff build. Its saved profile was unchanged, `work-vpn status` returned `VPN off.` with exit code 0, and the temporary VPN stayed connected during installation. A successful connection with the corporate profile remains unverified.
